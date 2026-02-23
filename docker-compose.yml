@@ -1,0 +1,92 @@
+services:
+  # ============================================
+  # BACKEND NESTJS - API
+  # ============================================
+  backend:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: config/docker/backend.Dockerfile
+    container_name: plantilla-backend
+    restart: unless-stopped
+    working_dir: /app/project
+    user: "${USER_ID:-1000}:1000"
+    volumes:
+      - ./src/backend:/app/project
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - DB_HOST=${POSTGRES_HOST}
+      - DB_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - PORT=${BACKEND_PORT}
+    ports:
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  # ============================================
+  # FRONTEND ANGULAR
+  # ============================================
+  frontend:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: config/docker/frontend.Dockerfile
+    container_name: plantilla-frontend
+    restart: unless-stopped
+    working_dir: /app/project
+    user: "${USER_ID:-1000}:1000"
+    volumes:
+      - ./src/frontend:/app/project
+    environment:
+      - API_URL=${API_URL}
+      - ENVIRONMENT=${NODE_ENV}
+    ports:
+      - "${FRONTEND_PORT}:4200"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+
+  # ============================================
+  # POSTGRESQL - Base de Datos
+  # ============================================
+  postgres:
+    platform: linux/amd64
+    image: postgres:16.2-alpine
+    container_name: plantilla-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_HOST_AUTH_METHOD=${POSTGRES_HOST_AUTH_METHOD:-scram-sha-256}
+      - TZ=${TZ:-America/Argentina/Buenos_Aires}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_EXTERNAL_PORT}:5432"
+    networks:
+      - app-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# ============================================
+# REDES
+# ============================================
+networks:
+  app-network:
+    driver: bridge
+    name: app-network
